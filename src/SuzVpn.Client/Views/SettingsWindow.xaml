@@ -47,7 +47,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                             <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE713;" FontSize="14" Foreground="{StaticResource Brush.Cyan}" />
                             <TextBlock Text="Cài đặt" Margin="9,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Display}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
-                            <TextBlock Text="·  Cấu hình backend, token và tùy chọn bảo vệ" Margin="7,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
+                            <TextBlock Text="·  Cấu hình kết nối GitHub, token và tùy chọn bảo vệ" Margin="7,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
                         </StackPanel>
                     </Border>
                     <Button Grid.Column="1" Style="{StaticResource CloseTitleBarButton}" Height="40" Click="Close_Click" ToolTip="Đóng" Content="&#xE8BB;" />
@@ -64,25 +64,54 @@
                     <!-- Mode -->
                     <TextBlock Text="CHẾ ĐỘ KẾT NỐI BACKEND" Style="{StaticResource Text.Section}" Margin="1,0,0,8" />
                     <UniformGrid Columns="2" Margin="0,0,0,4">
-                        <RadioButton x:Name="DirectModeRadio" Style="{StaticResource ModeCardRadio}" GroupName="ApiModeGroup" Margin="0,0,6,0" Checked="Mode_Checked">
+                        <RadioButton x:Name="GitHubModeRadio" Style="{StaticResource ModeCardRadio}" GroupName="ApiModeGroup" Margin="0,0,6,0" Checked="Mode_Checked">
                             <StackPanel>
-                                <TextBlock Text="API trực tiếp" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
-                                <TextBlock Text="Client gọi API trên VPS SUZ VPN qua HTTPS. Nhanh và ít bước nhất." FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" LineHeight="15" Margin="0,3,0,0" />
+                                <TextBlock Text="GitHub Actions (khuyến nghị)" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="Chỉ cần link repo GitHub và token. Workflow gọi backend VPS giúp bạn; runner chỉ là control plane, không chuyển tiếp VPN." FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" LineHeight="15" Margin="0,3,0,0" />
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton x:Name="GitHubModeRadio" Style="{StaticResource ModeCardRadio}" GroupName="ApiModeGroup" Margin="6,0,0,0" Checked="Mode_Checked">
+                        <RadioButton x:Name="DirectModeRadio" Style="{StaticResource ModeCardRadio}" GroupName="ApiModeGroup" Margin="6,0,0,0" Checked="Mode_Checked">
                             <StackPanel>
-                                <TextBlock Text="GitHub Actions" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
-                                <TextBlock Text="workflow_dispatch gọi backend qua repo secret. Runner chỉ là control plane, không chuyển tiếp VPN." FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" LineHeight="15" Margin="0,3,0,0" />
+                                <TextBlock Text="API trực tiếp (nâng cao)" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="Client gọi thẳng API trên VPS qua HTTPS. Cần Backend URL và API token." FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" LineHeight="15" Margin="0,3,0,0" />
                             </StackPanel>
                         </RadioButton>
                     </UniformGrid>
-                    <TextBlock Text="Token chỉ lưu trong Windows Credential Manager (SUZVPN/api-token, SUZVPN/github-token); không ghi vào client.json hay nhật ký. Cài đặt bị khóa khi đang có phiên để tránh đổi backend giữa chừng." Style="{StaticResource FieldHint}" Margin="1,6,0,14" Foreground="{StaticResource Brush.TextMuted}" />
+                    <TextBlock Text="Token chỉ lưu trong Windows Credential Manager (SUZVPN/github-token, SUZVPN/api-token); không ghi vào client.json hay nhật ký. Cài đặt bị khóa khi đang có phiên để tránh đổi backend giữa chừng." Style="{StaticResource FieldHint}" Margin="1,6,0,14" Foreground="{StaticResource Brush.TextMuted}" />
 
-                    <!-- Backend & tokens -->
-                    <Border Style="{StaticResource Card}" Padding="16,14" Background="#0B1E38" Margin="0,0,0,12">
+                    <!-- GitHub panel: the user only supplies the repo link and token -->
+                    <Border x:Name="GitHubPanel" Style="{StaticResource Card}" Padding="16,14" Background="#0B1E38" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="BACKEND SUZ VPN" Style="{StaticResource Text.Section}" Margin="0,0,0,10" />
+                            <TextBlock Text="GITHUB ACTIONS · REPO &amp; TOKEN" Style="{StaticResource Text.Section}" Margin="0,0,0,10" />
+                            <TextBlock Text="Link repo GitHub" Style="{StaticResource FieldLabel}" />
+                            <TextBox x:Name="GitHubRepoUrlBox" Style="{StaticResource ModernTextBox}" Height="38" />
+                            <TextBlock Text="Ví dụ: https://github.com/acherlab-ai/suz-vpn — owner/repo, nhánh mặc định và workflow vpn-session.yml được tự nhận diện." Style="{StaticResource FieldHint}" Margin="1,5,0,12" />
+
+                            <TextBlock Text="GitHub token (fine-grained PAT: quyền Actions đọc/ghi trên đúng repo)" Style="{StaticResource FieldLabel}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <PasswordBox x:Name="GitHubTokenBox" Grid.Column="0" Style="{StaticResource ModernPasswordBox}" Height="38" />
+                                <Button Grid.Column="1" Style="{StaticResource SmallLinkButton}" Click="DeleteGitHubToken_Click" Content="Xóa token" ToolTip="Xóa GitHub token khỏi Windows Credential Manager" />
+                            </Grid>
+                            <Grid Margin="1,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Style="{StaticResource FieldHint}" Margin="0,0,10,0" Foreground="{StaticResource Brush.TextMuted}" Text="Nhập token mới để lưu/thay thế. Để trống nếu giữ token hiện có." />
+                                <TextBlock x:Name="GitHubTokenStatus" Grid.Column="1" Style="{StaticResource FieldHint}" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" Text="Chưa lưu token" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource FieldHint}" Margin="1,10,0,0" Foreground="{StaticResource Brush.TextMuted}" Text="Repo cần có workflow vpn-session.yml và secrets SUZ_API_URL / SUZ_API_TOKEN của backend VPS. Artifact phiên được mã hóa X25519 + AES-256-GCM cho khóa tạm chỉ nằm trên máy này, nên repo public cũng không lộ khóa WireGuard; token không bao giờ được ghi log." />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Direct backend panel (advanced fallback) -->
+                    <Border x:Name="BackendPanel" Style="{StaticResource Card}" Padding="16,14" Background="#0B1E38" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="BACKEND SUZ VPN · API TRỰC TIẾP" Style="{StaticResource Text.Section}" Margin="0,0,0,10" />
                             <TextBlock Text="Backend URL (HTTPS; HTTP chỉ cho localhost)" Style="{StaticResource FieldLabel}" />
                             <TextBox x:Name="BackendUrlBox" Style="{StaticResource ModernTextBox}" Height="38" />
                             <TextBlock Text="Ví dụ: https://vpn-api.example.com — API token lấy từ SUZ_API_TOKEN khi cài backend trên VPS." Style="{StaticResource FieldHint}" Margin="1,5,0,12" />
@@ -97,58 +126,12 @@
                                 <Button Grid.Column="1" Style="{StaticResource SmallLinkButton}" Click="DeleteApiToken_Click" Content="Xóa token" ToolTip="Xóa API token khỏi Windows Credential Manager" />
                             </Grid>
                             <Grid Margin="1,6,0,0">
-                                <TextBlock x:Name="ApiTokenHint" Style="{StaticResource FieldHint}" Margin="0" Foreground="{StaticResource Brush.TextMuted}" Text="Nhập token mới để lưu/thay thế. Để trống nếu giữ token hiện có." />
-                                <TextBlock x:Name="ApiTokenStatus" Style="{StaticResource FieldHint}" Margin="0" HorizontalAlignment="Right" FontWeight="SemiBold" Text="Chưa lưu token" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- GitHub panel -->
-                    <Border x:Name="GitHubPanel" Style="{StaticResource Card}" Padding="16,14" Background="#0B1E38" Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock Text="GITHUB ACTIONS · CONTROL PLANE" Style="{StaticResource Text.Section}" Margin="0,0,0,10" />
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                    <TextBlock Text="Owner" Style="{StaticResource FieldLabel}" />
-                                    <TextBox x:Name="GitHubOwnerBox" Style="{StaticResource ModernTextBox}" Height="38" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                                    <TextBlock Text="Repository" Style="{StaticResource FieldLabel}" />
-                                    <TextBox x:Name="GitHubRepoBox" Style="{StaticResource ModernTextBox}" Height="38" />
-                                </StackPanel>
-                            </Grid>
-                            <Grid Margin="0,10,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                    <TextBlock Text="Ref (nhánh/tag)" Style="{StaticResource FieldLabel}" />
-                                    <TextBox x:Name="GitHubRefBox" Style="{StaticResource ModernTextBox}" Height="38" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                                    <TextBlock Text="Workflow file" Style="{StaticResource FieldLabel}" />
-                                    <TextBox x:Name="GitHubWorkflowBox" Style="{StaticResource ModernTextBox}" Height="38" />
-                                </StackPanel>
-                            </Grid>
-                            <TextBlock Text="GitHub API base URL" Style="{StaticResource FieldLabel}" Margin="1,10,0,5" />
-                            <TextBox x:Name="GitHubApiBox" Style="{StaticResource ModernTextBox}" Height="38" />
-                            <TextBlock Text="GitHub token (fine-grained PAT: Actions read/write trên đúng repo; không cấp quyền thừa)" Style="{StaticResource FieldLabel}" Margin="1,10,0,5" />
-                            <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <PasswordBox x:Name="GitHubTokenBox" Grid.Column="0" Style="{StaticResource ModernPasswordBox}" Height="38" />
-                                <Button Grid.Column="1" Style="{StaticResource SmallLinkButton}" Click="DeleteGitHubToken_Click" Content="Xóa token" ToolTip="Xóa GitHub token khỏi Windows Credential Manager" />
-                            </Grid>
-                            <Grid Margin="1,6,0,0">
-                                <TextBlock Style="{StaticResource FieldHint}" Margin="0" Foreground="{StaticResource Brush.TextMuted}" Text="Nhập token mới để lưu/thay thế. Để trống nếu giữ token hiện có." />
-                                <TextBlock x:Name="GitHubTokenStatus" Style="{StaticResource FieldHint}" Margin="0" HorizontalAlignment="Right" FontWeight="SemiBold" Text="Chưa lưu token" />
+                                <TextBlock Grid.Column="0" Style="{StaticResource FieldHint}" Margin="0,0,10,0" Foreground="{StaticResource Brush.TextMuted}" Text="Nhập token mới để lưu/thay thế. Để trống nếu giữ token hiện có." />
+                                <TextBlock x:Name="ApiTokenStatus" Grid.Column="1" Style="{StaticResource FieldHint}" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" Text="Chưa lưu token" />
                             </Grid>
                         </StackPanel>
                     </Border>

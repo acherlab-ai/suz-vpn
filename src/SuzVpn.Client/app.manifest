@@ -4,7 +4,7 @@
     SUZ VPN requires elevation because connecting/disconnecting programs the Windows routing table,
     Windows Defender Firewall (Kill Switch) and the WireGuard tunnel service.
   -->
-  <assemblyIdentity version="1.0.0.0" name="SuzVpn.Client" />
+  <assemblyIdentity version="1.1.0.0" name="SuzVpn.Client" />
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">

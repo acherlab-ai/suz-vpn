@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Security.Cryptography;
 using System.Windows.Media;
 using SuzVpn.Core;
 using SuzVpn.Core.Api;
@@ -504,16 +505,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task<ClientSessionContext> ProvisionSessionCoreAsync(string? excludeExitIp, Action<ProvisionProgress> onProgress)
     {
         var config = _config.Clone().Normalize();
-        var apiToken = _services.Credentials.GetSecret(SuzVpnConstants.ApiTokenCredentialKey);
-        var githubToken = config.IsGitHubMode ? _services.Credentials.GetSecret(SuzVpnConstants.GitHubTokenCredentialKey) : null;
+        var githubMode = config.IsGitHubMode;
+        var apiToken = githubMode ? null : _services.Credentials.GetSecret(SuzVpnConstants.ApiTokenCredentialKey);
+        var githubToken = githubMode ? _services.Credentials.GetSecret(SuzVpnConstants.GitHubTokenCredentialKey) : null;
         var validation = config.ValidateForProvisioning(!string.IsNullOrWhiteSpace(apiToken), !string.IsNullOrWhiteSpace(githubToken));
         if (validation.Count > 0)
         {
             throw new ProvisioningException(string.Join(" ", validation));
         }
 
-        using var api = new SessionApiClient(config.BackendUrl, apiToken!);
-        using var github = config.IsGitHubMode
+        using var api = githubMode ? null : new SessionApiClient(config.BackendUrl, apiToken!);
+        using var github = githubMode
             ? new GitHubActionsClient(new GitHubClientOptions
             {
                 Owner = config.GitHubOwner,
@@ -537,25 +539,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var label = TruncateLabel(config.SessionLabel);
         var progress = new Progress<ProvisionProgress>(onProgress);
 
-        var result = await provisioning.ProvisionAsync(new ProvisionRequest
+        // GitHub mode adds a one-time X25519 key pair: only its public key goes to the workflow,
+        // and the matching private key stays in memory just long enough to decrypt the artifact.
+        var sealPrivateKey = githubMode ? X25519.GeneratePrivateKey() : null;
+        ProvisionResult result;
+        try
         {
-            RequestId = requestId,
-            ClientPublicKey = keys.PublicKey,
-            TtlSeconds = config.SessionTtlSeconds,
-            ExcludeExitIp = excludeExitIp,
-            Label = label
-        }, progress).ConfigureAwait(true);
-
-        SessionProvisioningService.ValidateEnvelope(result.Envelope);
-        _sessionBackendUrls[result.Envelope.Session.Id] = config.BackendUrl;
-        if (_sessionBackendUrls.Count > 24)
-        {
-            var currentId = _session?.Envelope.Session.Id;
-            foreach (var staleId in _sessionBackendUrls.Keys.Where(k => k != currentId && k != result.Envelope.Session.Id).Take(_sessionBackendUrls.Count - 24).ToList())
+            result = await provisioning.ProvisionAsync(new ProvisionRequest
             {
-                _sessionBackendUrls.Remove(staleId);
+                RequestId = requestId,
+                ClientPublicKey = keys.PublicKey,
+                TtlSeconds = config.SessionTtlSeconds,
+                ExcludeExitIp = excludeExitIp,
+                Label = label,
+                SealPrivateKey = sealPrivateKey
+            }, progress).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (sealPrivateKey is not null)
+            {
+                CryptographicOperations.ZeroMemory(sealPrivateKey);
             }
         }
+
+        SessionProvisioningService.ValidateEnvelope(result.Envelope);
+        RememberSessionRoute(result.Envelope.Session.Id, result.Transport, config.BackendUrl);
 
         return new ClientSessionContext
         {

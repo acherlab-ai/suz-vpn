@@ -189,14 +189,15 @@ public class SecurityAndRedactionTests
 public class AppConfigTests
 {
     [Fact]
-    public void ValidateForProvisioning_RequiresHttpsAndTokens()
+    public void ValidateForProvisioning_DirectModeRequiresHttpsAndApiToken()
     {
-        var config = new AppConfig { BackendUrl = "http://vpn.example.com", ApiMode = "direct", GitHubOwner = "o", GitHubRepo = "r" };
+        var config = new AppConfig { BackendUrl = "http://vpn.example.com", ApiMode = "direct" };
         config.Normalize();
         var errors = config.ValidateForProvisioning(hasApiToken: false, hasGitHubToken: false);
         Assert.Contains(errors, e => e.Contains("HTTPS"));
         Assert.Contains(errors, e => e.Contains("API token"));
         Assert.DoesNotContain(errors, e => e.Contains("GitHub token"));
+        Assert.DoesNotContain(errors, e => e.Contains("link repo"));
 
         config.BackendUrl = "http://127.0.0.1:8787";
         errors = config.ValidateForProvisioning(hasApiToken: true, hasGitHubToken: false);
@@ -204,14 +205,55 @@ public class AppConfigTests
     }
 
     [Fact]
-    public void ValidateForProvisioning_GitHubModeRequiresRepositoryAndToken()
+    public void ValidateForProvisioning_GitHubModeNeedsOnlyRepoLinkAndToken()
     {
-        var config = new AppConfig { BackendUrl = "https://vpn.example.com", ApiMode = "github", GitHubOwner = "", GitHubRepo = "", GitHubTimeoutSeconds = 5 };
+        var config = new AppConfig { BackendUrl = "", ApiMode = "github", GitHubRepoUrl = "" };
         config.Normalize();
-        var errors = config.ValidateForProvisioning(hasApiToken: true, hasGitHubToken: false);
-        Assert.Contains(errors, e => e.Contains("owner"));
+        var errors = config.ValidateForProvisioning(hasApiToken: false, hasGitHubToken: false);
+        Assert.Contains(errors, e => e.Contains("link repo", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, e => e.Contains("GitHub token"));
+        Assert.DoesNotContain(errors, e => e.Contains("API token"));
+        Assert.DoesNotContain(errors, e => e.Contains("Backend"));
+
+        config.GitHubRepoUrl = "https://github.com/acherlab-ai/suz-vpn";
+        errors = config.ValidateForProvisioning(hasApiToken: false, hasGitHubToken: true);
+        Assert.Empty(errors);
+
+        var invalid = new AppConfig { ApiMode = "github", GitHubRepoUrl = "https://gitlab.com/acherlab-ai/suz-vpn" };
+        invalid.Normalize();
+        errors = invalid.ValidateForProvisioning(hasApiToken: true, hasGitHubToken: true);
+        Assert.Contains(errors, e => e.Contains("link repo", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Normalize_DerivesOwnerRepoAndFixedWorkflowFieldsFromRepoLink()
+    {
+        var config = new AppConfig
+        {
+            ApiMode = "github",
+            GitHubRepoUrl = "https://github.com/acherlab-ai/suz-vpn.git",
+            GitHubOwner = "stale-owner",
+            GitHubRepo = "stale-repo",
+            GitHubRef = "dev",
+            GitHubWorkflowFile = "other.yml",
+            GitHubApiBaseUrl = "https://evil.example",
+            GitHubTimeoutSeconds = 5
+        };
+        config.Normalize();
+
+        Assert.Equal("https://github.com/acherlab-ai/suz-vpn", config.GitHubRepoUrl);
+        Assert.Equal("acherlab-ai", config.GitHubOwner);
+        Assert.Equal("suz-vpn", config.GitHubRepo);
+        Assert.Equal(string.Empty, config.GitHubRef);
+        Assert.Equal(SuzVpnConstants.GitHubWorkflowFile, config.GitHubWorkflowFile);
+        Assert.Equal(SuzVpnConstants.GitHubApiBaseUrl, config.GitHubApiBaseUrl);
         Assert.Equal(30, config.GitHubTimeoutSeconds);
+
+        // Legacy configs that stored owner/repo separately still get a canonical link.
+        var legacy = new AppConfig { ApiMode = "github", GitHubOwner = "acherlab-ai", GitHubRepo = "suz-vpn" };
+        legacy.Normalize();
+        Assert.Equal("https://github.com/acherlab-ai/suz-vpn", legacy.GitHubRepoUrl);
+        Assert.Empty(legacy.ValidateForProvisioning(hasApiToken: false, hasGitHubToken: true));
     }
 
     [Fact]
@@ -233,8 +275,7 @@ public class AppConfigTests
             {
                 BackendUrl = "https://vpn.example.com/",
                 ApiMode = "github",
-                GitHubOwner = "acherlab-ai",
-                GitHubRepo = "suz-vpn",
+                GitHubRepoUrl = "https://github.com/acherlab-ai/suz-vpn",
                 KillSwitchEnabled = false,
                 ExtraProtectedIps = "203.0.113.5"
             };
@@ -243,10 +284,14 @@ public class AppConfigTests
             Assert.DoesNotContain("apiToken", json, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("githubToken", json, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("ghp_", json);
+            Assert.Contains("githubRepoUrl", json);
 
             var loaded = store.Load();
             Assert.Equal("https://vpn.example.com", loaded.BackendUrl);
             Assert.Equal("github", loaded.ApiMode);
+            Assert.Equal("https://github.com/acherlab-ai/suz-vpn", loaded.GitHubRepoUrl);
+            Assert.Equal("acherlab-ai", loaded.GitHubOwner);
+            Assert.Equal("suz-vpn", loaded.GitHubRepo);
             Assert.False(loaded.KillSwitchEnabled);
             Assert.Equal("203.0.113.5", loaded.ExtraProtectedIps);
         }

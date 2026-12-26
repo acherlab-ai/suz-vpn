@@ -32,11 +32,7 @@ public partial class SettingsWindow : Window
     {
         var config = _config.Clone().Normalize();
         BackendUrlBox.Text = config.BackendUrl;
-        GitHubOwnerBox.Text = config.GitHubOwner;
-        GitHubRepoBox.Text = config.GitHubRepo;
-        GitHubRefBox.Text = config.GitHubRef;
-        GitHubWorkflowBox.Text = config.GitHubWorkflowFile;
-        GitHubApiBox.Text = config.GitHubApiBaseUrl;
+        GitHubRepoUrlBox.Text = config.GitHubRepoUrl;
         TtlBox.Text = config.SessionTtlSeconds.ToString(CultureInfo.InvariantCulture);
         GitHubTimeoutBox.Text = config.GitHubTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
         IpCheckBox.Text = config.IpCheckUrl;
@@ -56,7 +52,7 @@ public partial class SettingsWindow : Window
 
     private void Mode_Checked(object sender, RoutedEventArgs e)
     {
-        if (GitHubPanel is null)
+        if (GitHubPanel is null || BackendPanel is null)
         {
             return;
         }
@@ -66,12 +62,14 @@ public partial class SettingsWindow : Window
 
     private void UpdateModeVisibility()
     {
-        if (GitHubPanel is null)
+        if (GitHubPanel is null || BackendPanel is null)
         {
             return;
         }
 
-        GitHubPanel.Visibility = GitHubModeRadio.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        var github = GitHubModeRadio.IsChecked == true;
+        GitHubPanel.Visibility = github ? Visibility.Visible : Visibility.Collapsed;
+        BackendPanel.Visibility = github ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateTokenStatuses()
@@ -132,11 +130,7 @@ public partial class SettingsWindow : Window
         {
             BackendUrl = BackendUrlBox.Text,
             ApiMode = GitHubModeRadio.IsChecked == true ? ApiModes.GitHub : ApiModes.Direct,
-            GitHubOwner = GitHubOwnerBox.Text,
-            GitHubRepo = GitHubRepoBox.Text,
-            GitHubRef = GitHubRefBox.Text,
-            GitHubWorkflowFile = GitHubWorkflowBox.Text,
-            GitHubApiBaseUrl = GitHubApiBox.Text,
+            GitHubRepoUrl = GitHubRepoUrlBox.Text,
             KillSwitchEnabled = _config.KillSwitchEnabled,
             ExtraProtectedIps = ExtraProtectedBox.Text,
             SessionTtlSeconds = _config.SessionTtlSeconds,
@@ -194,12 +188,14 @@ public partial class SettingsWindow : Window
 
         config.Normalize();
 
+        var apiTokenInput = ApiTokenBox.Password.Trim();
+        var githubTokenInput = GitHubTokenBox.Password.Trim();
         bool hasApiToken;
         bool hasGitHubToken;
         try
         {
-            hasApiToken = ApiTokenBox.Password.Length > 0 || _services.Credentials.HasSecret(SuzVpnConstants.ApiTokenCredentialKey);
-            hasGitHubToken = GitHubTokenBox.Password.Length > 0 || _services.Credentials.HasSecret(SuzVpnConstants.GitHubTokenCredentialKey);
+            hasApiToken = apiTokenInput.Length > 0 || _services.Credentials.HasSecret(SuzVpnConstants.ApiTokenCredentialKey);
+            hasGitHubToken = githubTokenInput.Length > 0 || _services.Credentials.HasSecret(SuzVpnConstants.GitHubTokenCredentialKey);
         }
         catch (CredentialStoreException ex)
         {
@@ -217,15 +213,16 @@ public partial class SettingsWindow : Window
         try
         {
             // Tokens go only to Windows Credential Manager; blank password boxes keep the existing token.
-            if (ApiTokenBox.Password.Length > 0)
+            // Only the active mode's token box can have been edited, so a hidden box cannot rewrite the other token.
+            if (!config.IsGitHubMode && apiTokenInput.Length > 0)
             {
-                _services.Credentials.SetSecret(SuzVpnConstants.ApiTokenCredentialKey, ApiTokenBox.Password);
+                _services.Credentials.SetSecret(SuzVpnConstants.ApiTokenCredentialKey, apiTokenInput);
                 ApiTokenBox.Clear();
             }
 
-            if (GitHubTokenBox.Password.Length > 0)
+            if (config.IsGitHubMode && githubTokenInput.Length > 0)
             {
-                _services.Credentials.SetSecret(SuzVpnConstants.GitHubTokenCredentialKey, GitHubTokenBox.Password);
+                _services.Credentials.SetSecret(SuzVpnConstants.GitHubTokenCredentialKey, githubTokenInput);
                 GitHubTokenBox.Clear();
             }
 
@@ -245,7 +242,8 @@ public partial class SettingsWindow : Window
         }
 
         _config = config;
-        _services.Logger.Info($"Đã lưu cài đặt: chế độ {config.ApiMode}, backend {config.BackendUrl}, TTL {config.SessionTtlSeconds}s. Token không được ghi log.");
+        var target = config.IsGitHubMode ? config.GitHubRepoUrl : config.BackendUrl;
+        _services.Logger.Info($"Đã lưu cài đặt: chế độ {config.ApiMode}, đích {target}, TTL {config.SessionTtlSeconds}s. Token không được ghi log.");
         SavedMessage = "Đã lưu cài đặt. Cấu hình mới áp dụng cho lần tạo phiên tiếp theo.";
         DialogResult = true;
     }

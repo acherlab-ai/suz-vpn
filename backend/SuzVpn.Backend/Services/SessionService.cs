@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using SuzVpn.Backend.Services;
+using SuzVpn.Core;
 
 namespace SuzVpn.Backend.Services;
 
@@ -345,7 +346,7 @@ public sealed class SessionService
             return new BackendStatusDto
             {
                 Status = "ok",
-                Version = "1.0.0",
+                Version = SuzVpnConstants.Version,
                 ActiveSessions = _sessions.Values.Count(s => s.Status == "active" && s.ExpiresAt > now),
                 MaxSessions = _options.MaxActiveSessions,
                 ExitIpCount = _options.ExitIps.Count,

@@ -16,6 +16,7 @@ using Microsoft.Extensions.Hosting;
 using SuzVpn.Backend;
 using SuzVpn.Backend.Services;
 using SuzVpn.Backend.Services.WireGuard;
+using SuzVpn.Core.Crypto;
 using Xunit;
 
 namespace SuzVpn.Backend.Tests;
@@ -207,6 +208,7 @@ public class BackendAuthenticationAndHealthTests
         var raw = await response.Content.ReadAsStringAsync();
         using var document = JsonDocument.Parse(raw);
         Assert.Equal("ok", document.RootElement.GetProperty("status").GetString());
+        Assert.Equal("1.1.0", document.RootElement.GetProperty("version").GetString());
         Assert.DoesNotContain("preshared", raw, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -251,7 +253,7 @@ public class BackendAuthenticationAndHealthTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var status = await HttpAssertions.ReadAsync<BackendStatusDto>(response);
         Assert.Equal("ok", status.Status);
-        Assert.Equal("1.0.0", status.Version);
+        Assert.Equal("1.1.0", status.Version);
         Assert.Equal(0, status.ActiveSessions);
         Assert.Equal(2, status.MaxSessions);
         Assert.Equal(2, status.ExitIpCount);
@@ -500,6 +502,212 @@ public class BackendSessionLifecycleTests
         });
         Assert.Equal(HttpStatusCode.BadRequest, longLabel.StatusCode);
         Assert.Equal("invalid_request", await HttpAssertions.ErrorCodeAsync(longLabel));
+        Assert.Empty(factory.Driver.Peers);
+    }
+}
+
+public class BackendSealedSessionTests
+{
+    private static byte[] OpenSealed(SealedSessionResponseDto response, byte[] sealPrivateKey, string requestId)
+    {
+        Assert.NotNull(response.Sealed);
+        return EnvelopeSealer.Open(response.Sealed, sealPrivateKey, requestId);
+    }
+
+    [Fact]
+    public async Task CreateSession_WithSealPublicKey_ReturnsSealedEnvelopeWithoutPlaintextConnection()
+    {
+        using var factory = new BackendFactory();
+        using var client = factory.CreateAuthedClient();
+        var requestId = TestIds.NewRequestId();
+        var clientPublicKey = TestIds.NewPublicKey();
+        var sealPrivateKey = X25519.GeneratePrivateKey();
+        var sealPublicKey = EnvelopeSealer.EncodePublicKey(sealPrivateKey);
+
+        var response = await client.PostAsJsonAsync("/v1/sessions", new CreateSessionRequestDto
+        {
+            RequestId = requestId,
+            ClientPublicKey = clientPublicKey,
+            SealPublicKey = sealPublicKey,
+            TtlSeconds = 3600,
+            Label = "sealed unit test"
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var raw = await response.Content.ReadAsStringAsync();
+        using (var document = JsonDocument.Parse(raw))
+        {
+            var root = document.RootElement;
+            Assert.False(root.TryGetProperty("connection", out _));
+            Assert.False(root.TryGetProperty("presharedKey", out _));
+            Assert.False(root.TryGetProperty("serverPublicKey", out _));
+            Assert.Equal("active", root.GetProperty("session").GetProperty("status").GetString());
+            Assert.Equal(JsonValueKind.Object, root.GetProperty("sealed").ValueKind);
+        }
+
+        var sealedResponse = JsonSerializer.Deserialize<SealedSessionResponseDto>(raw, TestIds.Json)!;
+        Assert.NotNull(sealedResponse.Session);
+        Assert.NotNull(sealedResponse.Sealed);
+        Assert.Equal(requestId, sealedResponse.Session.RequestId);
+        Assert.Equal(clientPublicKey, sealedResponse.Session.ClientPublicKey);
+        Assert.Equal("sealed unit test", sealedResponse.Session.Label);
+        Assert.Equal(3600, sealedResponse.Session.TtlSeconds);
+        Assert.Equal("X25519-HKDF-SHA256-AES-256-GCM", sealedResponse.Sealed.Algorithm);
+        Assert.Equal(1, sealedResponse.Sealed.Version);
+        Assert.DoesNotContain("presharedKey", raw, StringComparison.OrdinalIgnoreCase);
+
+        var plaintext = OpenSealed(sealedResponse, sealPrivateKey, requestId);
+        SessionEnvelopeDto envelope;
+        try
+        {
+            envelope = JsonSerializer.Deserialize<SessionEnvelopeDto>(plaintext, TestIds.Json)!;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+
+        Assert.NotNull(envelope.Connection);
+        Assert.Equal("wireguard", envelope.Connection!.Protocol);
+        Assert.Equal(sealedResponse.Session.Id, envelope.Session.Id);
+        Assert.Equal(sealedResponse.Session.ExitIp, envelope.Session.ExitIp);
+        Assert.Equal(factory.TimeProvider.GetUtcNow(), envelope.ServerTime);
+        Assert.True(TestIds.IsCanonical32ByteKey(envelope.Connection.PresharedKey));
+        Assert.Equal(envelope.Session.ExitIp, envelope.Session.ExitIp);
+
+        var peer = Assert.Single(factory.Driver.Peers);
+        Assert.Equal(clientPublicKey, peer.Key);
+        Assert.Equal(peer.Value.PresharedKey, envelope.Connection.PresharedKey);
+        Assert.Equal(peer.Value.ExitIp, envelope.Session.ExitIp);
+    }
+
+    [Fact]
+    public async Task CreateSession_WithSealPublicKey_IsIdempotentAndCanBeSealedToAnotherEphemeralKey()
+    {
+        using var factory = new BackendFactory();
+        using var client = factory.CreateAuthedClient();
+        var requestId = TestIds.NewRequestId();
+        var clientPublicKey = TestIds.NewPublicKey();
+        var firstPrivate = X25519.GeneratePrivateKey();
+        var secondPrivate = X25519.GeneratePrivateKey();
+
+        async Task<SealedSessionResponseDto> CreateAsync(byte[] privateKey)
+        {
+            var response = await client.PostAsJsonAsync("/v1/sessions", new CreateSessionRequestDto
+            {
+                RequestId = requestId,
+                ClientPublicKey = clientPublicKey,
+                SealPublicKey = EnvelopeSealer.EncodePublicKey(privateKey),
+                TtlSeconds = 3600
+            });
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return (await HttpAssertions.ReadAsync<SealedSessionResponseDto>(response))!;
+        }
+
+        var first = await CreateAsync(firstPrivate);
+        var second = await CreateAsync(secondPrivate);
+
+        Assert.Equal(first.Session.Id, second.Session.Id);
+        Assert.NotEqual(first.Sealed!.EphemeralPublicKey, second.Sealed!.EphemeralPublicKey);
+        var firstPlain = OpenSealed(first, firstPrivate, requestId);
+        var secondPlain = OpenSealed(second, secondPrivate, requestId);
+        SessionEnvelopeDto firstEnvelope;
+        SessionEnvelopeDto secondEnvelope;
+        try
+        {
+            firstEnvelope = JsonSerializer.Deserialize<SessionEnvelopeDto>(firstPlain, TestIds.Json)!;
+            secondEnvelope = JsonSerializer.Deserialize<SessionEnvelopeDto>(secondPlain, TestIds.Json)!;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(firstPlain);
+            CryptographicOperations.ZeroMemory(secondPlain);
+        }
+
+        Assert.Equal(firstEnvelope.Connection!.PresharedKey, secondEnvelope.Connection!.PresharedKey);
+        Assert.Equal(1, factory.Driver.AddCalls);
+        Assert.Single(factory.Driver.Peers);
+
+        // The first client key cannot open the second response.
+        Assert.Throws<SealedEnvelopeException>(() => EnvelopeSealer.Open(second.Sealed, firstPrivate, requestId));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("not-a-key")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")]
+    [InlineData("AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB=")]
+    public async Task CreateSession_WithInvalidSealPublicKey_IsRejectedBeforeCreatingSession(string? sealPublicKey)
+    {
+        using var factory = new BackendFactory();
+        using var client = factory.CreateAuthedClient();
+        var response = await client.PostAsJsonAsync("/v1/sessions", new CreateSessionRequestDto
+        {
+            RequestId = TestIds.NewRequestId(),
+            ClientPublicKey = TestIds.NewPublicKey(),
+            SealPublicKey = sealPublicKey,
+            TtlSeconds = 600
+        });
+
+        if (sealPublicKey is null or "")
+        {
+            // Empty/missing sealing key keeps the legacy plaintext contract.
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var legacy = await HttpAssertions.ReadAsync<SessionEnvelopeDto>(response);
+            Assert.NotNull(legacy.Connection);
+            Assert.Single(factory.Driver.Peers);
+            return;
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_request", await HttpAssertions.ErrorCodeAsync(response));
+        Assert.Empty(factory.Driver.Peers);
+        var raw = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("preshared", raw, StringComparison.OrdinalIgnoreCase);
+        var status = await HttpAssertions.ReadAsync<BackendStatusDto>(await client.GetAsync("/v1/status"));
+        Assert.Equal(0, status.ActiveSessions);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("short")]
+    [InlineData("bad request id")]
+    [InlineData("bad/request")]
+    public async Task CreateSession_WithSealPublicKey_RequiresValidRequestIdBeforeCreatingSession(string requestId)
+    {
+        using var factory = new BackendFactory();
+        using var client = factory.CreateAuthedClient();
+        var response = await client.PostAsJsonAsync("/v1/sessions", new CreateSessionRequestDto
+        {
+            RequestId = requestId,
+            ClientPublicKey = TestIds.NewPublicKey(),
+            SealPublicKey = EnvelopeSealer.EncodePublicKey(X25519.GeneratePrivateKey()),
+            TtlSeconds = 600
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_request", await HttpAssertions.ErrorCodeAsync(response));
+        Assert.Empty(factory.Driver.Peers);
+    }
+
+    [Fact]
+    public async Task CreateSession_WithWhitespacePaddedSealKey_IsRejectedAsNonCanonical()
+    {
+        using var factory = new BackendFactory();
+        using var client = factory.CreateAuthedClient();
+        var key = EnvelopeSealer.EncodePublicKey(X25519.GeneratePrivateKey());
+        var response = await client.PostAsJsonAsync("/v1/sessions", new CreateSessionRequestDto
+        {
+            RequestId = TestIds.NewRequestId(),
+            ClientPublicKey = TestIds.NewPublicKey(),
+            SealPublicKey = " " + key,
+            TtlSeconds = 600
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(factory.Driver.Peers);
     }
 }

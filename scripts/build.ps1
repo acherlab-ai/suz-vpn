@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.1.0",
     [string]$Configuration = "Release",
     [string]$OutputDirectory = "",
     [switch]$SkipTests
@@ -106,11 +106,14 @@ try {
             "",
             "1. Install WireGuard for Windows from https://www.wireguard.com/install/ (official MSI, same architecture).",
             "2. Run SUZ-VPN.exe as Administrator (the app requests elevation).",
-            "3. Open Settings, enter the HTTPS Backend URL and save the API token.",
-            "   The token is stored in Windows Credential Manager, never in client.json or logs.",
+            "3. Open Settings: in GitHub mode (recommended) enter the repo link (https://github.com/<owner>/<repo>) and a fine-grained GitHub token with Actions read/write on that repo.",
+            "   The client auto-detects the default branch and vpn-session.yml; the repo needs workflow vpn-session.yml and secrets SUZ_API_URL / SUZ_API_TOKEN for the self-managed VPS backend (1.1.0+).",
+            "   Direct API mode (advanced) asks for the HTTPS Backend URL and API token instead.",
+            "   Tokens are stored in Windows Credential Manager, never in client.json or logs.",
             "4. Create a session (Khoi tao von) and then connect (Ket noi).",
             "5. IP rotation (Doi IP) needs at least two exit IPv4 addresses configured on the VPS (SUZ_EXIT_IPS).",
             "",
+            "GitHub Actions is control plane only: runners never carry VPN traffic. The backend seals each session envelope to a one-time client X25519 key, and the client decrypts the short-lived artifact locally, so even a public repository never exposes the WireGuard preshared key.",
             "Kill Switch uses Windows Firewall ActiveStore only and is applied after the tunnel and public IP are verified.",
             "RDP (TCP 3389) traffic over the physical NIC is kept outside the tunnel by design.",
             "IPv4 full tunnel; IPv6 is not routed through the tunnel in v1."

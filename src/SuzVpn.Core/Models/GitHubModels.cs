@@ -32,6 +32,15 @@ public sealed class GitHubRunInfo
     public DateTimeOffset? UpdatedAt { get; set; }
 }
 
+public sealed class GitHubArtifactInfo
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public long SizeInBytes { get; set; }
+    public bool Expired { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
 public static class GitHubRunStates
 {
     public const string Queued = "Queued";
@@ -58,6 +67,10 @@ public sealed class GitHubDispatchInputs
     public string Action { get; set; } = "create";
     public string RequestId { get; set; } = string.Empty;
     public string ClientPublicKey { get; set; } = string.Empty;
+
+    /// <summary>One-time X25519 public key; the backend seals the session envelope to it.</summary>
+    public string? SealPublicKey { get; set; }
+
     public int TtlSeconds { get; set; } = SuzVpnConstants.DefaultSessionTtlSeconds;
     public string? ExcludeExitIp { get; set; }
     public string? Label { get; set; }

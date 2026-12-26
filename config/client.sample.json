@@ -1,11 +1,7 @@
 {
   "backendUrl": "",
-  "apiMode": "direct",
-  "githubOwner": "acherlab-ai",
-  "githubRepo": "suz-vpn",
-  "githubRef": "main",
-  "githubWorkflowFile": "vpn-session.yml",
-  "githubApiBaseUrl": "https://api.github.com",
+  "apiMode": "github",
+  "githubRepoUrl": "https://github.com/acherlab-ai/suz-vpn",
   "killSwitchEnabled": true,
   "extraProtectedIps": "",
   "sessionTtlSeconds": 21600,

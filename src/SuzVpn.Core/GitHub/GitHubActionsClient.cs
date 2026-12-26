@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -25,9 +26,12 @@ public sealed class GitHubClientOptions
 {
     public string Owner { get; init; } = string.Empty;
     public string Repo { get; init; } = string.Empty;
-    public string WorkflowFile { get; init; } = "vpn-session.yml";
-    public string Ref { get; init; } = "main";
-    public string ApiBaseUrl { get; init; } = "https://api.github.com";
+    public string WorkflowFile { get; init; } = SuzVpnConstants.GitHubWorkflowFile;
+
+    /// <summary>Optional branch/tag. When empty the repository's default branch is resolved through the API.</summary>
+    public string Ref { get; init; } = string.Empty;
+
+    public string ApiBaseUrl { get; init; } = SuzVpnConstants.GitHubApiBaseUrl;
 }
 
 public interface IGitHubActionsClient
@@ -35,6 +39,8 @@ public interface IGitHubActionsClient
     Task DispatchAsync(GitHubDispatchInputs inputs, CancellationToken cancellationToken = default);
     Task<GitHubRunInfo?> FindRunForRequestAsync(string requestId, CancellationToken cancellationToken = default);
     Task<GitHubRunInfo> GetRunAsync(long runId, CancellationToken cancellationToken = default);
+    Task<GitHubArtifactInfo?> FindArtifactAsync(long runId, string artifactName, CancellationToken cancellationToken = default);
+    Task<byte[]> DownloadArtifactFileAsync(long artifactId, string fileName, long maxBytes = 262_144, CancellationToken cancellationToken = default);
 }
 
 public sealed class GitHubActionsClient : IGitHubActionsClient, IDisposable
@@ -49,6 +55,7 @@ public sealed class GitHubActionsClient : IGitHubActionsClient, IDisposable
     private readonly string _token;
     private readonly HttpClient _http;
     private readonly bool _ownsHttpClient;
+    private string? _resolvedRef;
 
     public GitHubActionsClient(GitHubClientOptions options, string token, HttpClient? httpClient = null)
     {
@@ -77,14 +84,16 @@ public sealed class GitHubActionsClient : IGitHubActionsClient, IDisposable
     public async Task DispatchAsync(GitHubDispatchInputs inputs, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(inputs);
+        var targetRef = await ResolveRefAsync(cancellationToken).ConfigureAwait(false);
         var payload = new
         {
-            @ref = _options.Ref,
+            @ref = targetRef,
             inputs = new Dictionary<string, string>
             {
                 ["action"] = string.IsNullOrWhiteSpace(inputs.Action) ? "create" : inputs.Action,
                 ["request_id"] = inputs.RequestId,
                 ["client_public_key"] = inputs.ClientPublicKey,
+                ["seal_public_key"] = inputs.SealPublicKey ?? string.Empty,
                 ["ttl_seconds"] = inputs.TtlSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["exclude_exit_ip"] = inputs.ExcludeExitIp ?? string.Empty,
                 ["label"] = inputs.Label ?? string.Empty,
@@ -124,6 +133,151 @@ public sealed class GitHubActionsClient : IGitHubActionsClient, IDisposable
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(response, "get-run", cancellationToken).ConfigureAwait(false);
         return await ReadAsync<GitHubRunInfo>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<GitHubArtifactInfo?> FindArtifactAsync(long runId, string artifactName, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(artifactName);
+        var path = $"/repos/{Uri.EscapeDataString(_options.Owner)}/{Uri.EscapeDataString(_options.Repo)}/actions/runs/{runId.ToString(System.Globalization.CultureInfo.InvariantCulture)}/artifacts?per_page=100";
+        using var request = CreateRequest(HttpMethod.Get, path);
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, "find-artifacts", cancellationToken).ConfigureAwait(false);
+
+        var list = await ReadAsync<WorkflowArtifactsResponse>(response, cancellationToken).ConfigureAwait(false);
+        var artifact = list.Artifacts
+            .Where(a => string.Equals(a.Name, artifactName, StringComparison.Ordinal) && !a.Expired)
+            .OrderByDescending(a => a.CreatedAt)
+            .FirstOrDefault();
+        if (artifact is null)
+        {
+            return null;
+        }
+
+        return new GitHubArtifactInfo
+        {
+            Id = artifact.Id,
+            Name = artifact.Name ?? string.Empty,
+            SizeInBytes = artifact.SizeInBytes,
+            Expired = artifact.Expired,
+            CreatedAt = artifact.CreatedAt
+        };
+    }
+
+    public async Task<byte[]> DownloadArtifactFileAsync(long artifactId, string fileName, long maxBytes = 262_144, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        if (maxBytes < 1024)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        }
+
+        var path = $"/repos/{Uri.EscapeDataString(_options.Owner)}/{Uri.EscapeDataString(_options.Repo)}/actions/artifacts/{artifactId.ToString(System.Globalization.CultureInfo.InvariantCulture)}/zip";
+        using var request = CreateRequest(HttpMethod.Get, path);
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, "download-artifact", cancellationToken).ConfigureAwait(false);
+        if (response.Content.Headers.ContentLength is > 0 && response.Content.Headers.ContentLength > maxBytes)
+        {
+            throw new GitHubActionsException((int)response.StatusCode, "artifact_too_large", "Artifact phiên vượt quá dung lượng cho phép.");
+        }
+
+        byte[] zipBytes;
+        try
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > maxBytes)
+                {
+                    throw new GitHubActionsException((int)response.StatusCode, "artifact_too_large", "Artifact phiên vượt quá dung lượng cho phép.");
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            zipBytes = buffer.ToArray();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new GitHubActionsException(0, "timeout", "Tải artifact phiên từ GitHub quá lâu. Hãy thử lại.");
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException)
+        {
+            throw new GitHubActionsException(0, "network", "Không tải được artifact phiên từ GitHub. Hãy thử lại.");
+        }
+
+        try
+        {
+            await using var zipStream = new MemoryStream(zipBytes, writable: false);
+            using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
+            var entry = archive.Entries.FirstOrDefault(e =>
+                string.Equals(Path.GetFileName(e.FullName), fileName, StringComparison.OrdinalIgnoreCase));
+            if (entry is null)
+            {
+                throw new GitHubActionsException(0, "artifact_invalid", "Artifact phiên không chứa tệp mong đợi.");
+            }
+
+            if (entry.Length <= 0)
+            {
+                throw new GitHubActionsException(0, "artifact_invalid", "Tệp trong artifact phiên có dung lượng không hợp lệ.");
+            }
+
+            if (entry.Length > maxBytes)
+            {
+                throw new GitHubActionsException(0, "artifact_too_large", "Artifact phiên vượt quá dung lượng cho phép.");
+            }
+
+            using var entryStream = entry.Open();
+            using var output = new MemoryStream((int)entry.Length);
+            var chunk = new byte[8192];
+            int read;
+            long total = 0;
+            while ((read = await entryStream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                {
+                    throw new GitHubActionsException(0, "artifact_too_large", "Artifact phiên vượt quá dung lượng cho phép.");
+                }
+
+                output.Write(chunk, 0, read);
+            }
+
+            return output.ToArray();
+        }
+        catch (InvalidDataException)
+        {
+            throw new GitHubActionsException(0, "artifact_invalid", "Artifact phiên không phải tệp ZIP hợp lệ.");
+        }
+    }
+
+    private async Task<string> ResolveRefAsync(CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(_options.Ref))
+        {
+            return _options.Ref.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(_resolvedRef))
+        {
+            return _resolvedRef!;
+        }
+
+        var path = $"/repos/{Uri.EscapeDataString(_options.Owner)}/{Uri.EscapeDataString(_options.Repo)}";
+        using var request = CreateRequest(HttpMethod.Get, path);
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, "get-repo", cancellationToken).ConfigureAwait(false);
+        var repository = await ReadAsync<RepositoryDto>(response, cancellationToken).ConfigureAwait(false);
+        var branch = (repository.DefaultBranch ?? string.Empty).Trim();
+        if (branch.Length is 0 or > 200 || branch.Any(c => !(char.IsLetterOrDigit(c) || c is '.' or '_' or '-' or '/')))
+        {
+            throw new GitHubActionsException(0, "invalid_response", "GitHub không trả về nhánh mặc định hợp lệ cho repository.");
+        }
+
+        _resolvedRef = branch;
+        return branch;
     }
 
     private HttpRequestMessage CreateRequest(HttpMethod method, string path)
@@ -179,7 +333,8 @@ public sealed class GitHubActionsClient : IGitHubActionsClient, IDisposable
         }
 
         var rateRemaining = response.Headers.TryGetValues("x-ratelimit-remaining", out var values) ? values.FirstOrDefault() : null;
-        if (status == 403 && rateRemaining == "0")
+        var secondaryRateLimit = status == 403 && (code?.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ?? false);
+        if (status == 429 || (status == 403 && (rateRemaining == "0" || secondaryRateLimit)))
         {
             throw new GitHubActionsException(status, "rate_limited", "GitHub API đã hết giới hạn tần suất. Hãy thử lại sau ít phút.");
         }
@@ -188,9 +343,13 @@ public sealed class GitHubActionsClient : IGitHubActionsClient, IDisposable
         {
             (401, _) => "GitHub token không hợp lệ hoặc đã hết hạn.",
             (403, _) => "GitHub token không có quyền với repository hoặc workflow này.",
-            (404, "dispatch") or (404, "list-runs") or (404, "get-run") => "Không tìm thấy repository hoặc workflow trên GitHub. Kiểm tra owner/repo, workflow file và quyền token.",
-            (422, "dispatch") => "GitHub từ chối workflow_dispatch. Workflow phải tồn tại trên nhánh được chọn và có input hợp lệ.",
-            (409, _) => "Repository đang trống hoặc chưa có nhánh được chọn.",
+            (404, "dispatch") or (404, "list-runs") or (404, "get-run") or (404, "get-repo") =>
+                "Không tìm thấy repository hoặc workflow trên GitHub. Kiểm tra link repo, workflow vpn-session.yml và quyền token.",
+            (404, "find-artifacts") or (404, "download-artifact") =>
+                "Không tìm thấy artifact phiên trên GitHub (có thể đã hết hạn hoặc bị xóa).",
+            (410, "find-artifacts") or (410, "download-artifact") => "Artifact phiên đã hết hạn trên GitHub.",
+            (422, "dispatch") => "GitHub từ chối workflow_dispatch. Workflow phải tồn tại trên nhánh mặc định và có input hợp lệ.",
+            (409, _) => "Repository đang trống hoặc chưa có nhánh mặc định.",
             _ => $"GitHub API trả về lỗi HTTP {status}."
         };
 
@@ -199,6 +358,7 @@ public sealed class GitHubActionsClient : IGitHubActionsClient, IDisposable
             401 => "unauthorized",
             403 => "forbidden",
             404 => "not_found",
+            410 => "expired",
             422 => "unprocessable",
             _ => "http_error"
         };
@@ -253,6 +413,39 @@ public sealed class GitHubActionsClient : IGitHubActionsClient, IDisposable
 
         [JsonPropertyName("updated_at")]
         public DateTimeOffset? UpdatedAt { get; set; }
+    }
+
+    private sealed class WorkflowArtifactsResponse
+    {
+        [JsonPropertyName("total_count")]
+        public int TotalCount { get; set; }
+
+        [JsonPropertyName("artifacts")]
+        public List<ArtifactDto> Artifacts { get; set; } = new();
+    }
+
+    private sealed class ArtifactDto
+    {
+        [JsonPropertyName("id")]
+        public long Id { get; set; }
+
+        [JsonPropertyName("name")]
+        public string? Name { get; set; }
+
+        [JsonPropertyName("size_in_bytes")]
+        public long SizeInBytes { get; set; }
+
+        [JsonPropertyName("expired")]
+        public bool Expired { get; set; }
+
+        [JsonPropertyName("created_at")]
+        public DateTimeOffset CreatedAt { get; set; }
+    }
+
+    private sealed class RepositoryDto
+    {
+        [JsonPropertyName("default_branch")]
+        public string? DefaultBranch { get; set; }
     }
 
     private static GitHubRunInfo ToRunInfo(RunDto dto) => new()

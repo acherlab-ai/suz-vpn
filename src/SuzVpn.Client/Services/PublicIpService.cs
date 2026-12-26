@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text.Json;
+using SuzVpn.Core;
 
 namespace SuzVpn.Client.Services;
 
@@ -56,7 +57,7 @@ public sealed class PublicIpService : IPublicIpService
             using var request = new HttpRequestMessage(HttpMethod.Get, _url);
             request.Headers.ConnectionClose = true;
             request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-            request.Headers.UserAgent.ParseAdd("SUZ-VPN/1.0.0");
+            request.Headers.UserAgent.ParseAdd($"SUZ-VPN/{SuzVpnConstants.Version}");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {

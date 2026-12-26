@@ -44,9 +44,8 @@ public sealed partial class MainViewModel
         _config = new AppConfig
         {
             BackendUrl = "https://vpn-api.suzlab.net",
+            GitHubRepoUrl = "https://github.com/acherlab-ai/suz-vpn",
             ApiMode = ApiModes.Direct,
-            GitHubOwner = "acherlab-ai",
-            GitHubRepo = "suz-vpn",
             KillSwitchEnabled = true
         };
         _wireGuard = new WireGuardInstallation(true, @"C:\Program Files\WireGuard\wireguard.exe", @"C:\Program Files\WireGuard\wg.exe", @"C:\Program Files\WireGuard", "Đã tìm thấy WireGuard.");
@@ -76,7 +75,7 @@ public sealed partial class MainViewModel
                 _phase = ClientPhase.Provisioning;
                 _jobStatus = GitHubRunStates.Queued;
                 _operationDetail = "Đã gửi yêu cầu workflow_dispatch. Job đang xếp hàng...";
-                AddPreviewLog(LogLevel.Info, "SUZ VPN v1.0.0 đã khởi động.", 9);
+                AddPreviewLog(LogLevel.Info, $"SUZ VPN v{SuzVpnConstants.Version} đã khởi động.", 9);
                 AddPreviewLog(LogLevel.Info, "Bắt đầu khởi tạo vốn: yêu cầu phiên VPN mới qua GitHub Actions.", 5);
                 AddPreviewLog(LogLevel.Info, "[Queued] Đã gửi yêu cầu workflow_dispatch. Job đang xếp hàng...", 2);
                 ShowNotification("Đang khởi tạo phiên qua GitHub Actions…", NotificationKind.Info);
@@ -90,7 +89,7 @@ public sealed partial class MainViewModel
                 _sessionTransport = ApiModes.GitHub;
                 _jobStatus = GitHubRunStates.Completed;
                 _phase = ClientPhase.Ready;
-                AddPreviewLog(LogLevel.Info, "SUZ VPN v1.0.0 đã khởi động.", 14);
+                AddPreviewLog(LogLevel.Info, $"SUZ VPN v{SuzVpnConstants.Version} đã khởi động.", 14);
                 AddPreviewLog(LogLevel.Info, "Bắt đầu khởi tạo vốn: yêu cầu phiên VPN mới qua GitHub Actions.", 10);
                 AddPreviewLog(LogLevel.Info, "[Queued] Đã gửi yêu cầu workflow_dispatch. Job đang xếp hàng...", 9);
                 AddPreviewLog(LogLevel.Info, "[In Progress] Workflow đang gọi backend (In Progress)...", 6);
@@ -135,7 +134,7 @@ public sealed partial class MainViewModel
                         new() { DestinationIp = "103.176.88.24", NextHop = "192.168.1.1", InterfaceIndex = 12, RouteMetric = 1 }
                     }
                 };
-                AddPreviewLog(LogLevel.Info, "SUZ VPN v1.0.0 đã khởi động.", 420);
+                AddPreviewLog(LogLevel.Info, $"SUZ VPN v{SuzVpnConstants.Version} đã khởi động.", 420);
                 AddPreviewLog(LogLevel.Info, "Bắt đầu khởi tạo vốn: yêu cầu phiên VPN mới qua GitHub Actions.", 380);
                 AddPreviewLog(LogLevel.Info, "[In Progress] Workflow đang gọi backend (In Progress)...", 366);
                 AddPreviewLog(LogLevel.Info, "[Completed] Workflow đã hoàn tất (Completed).", 358);
@@ -175,7 +174,7 @@ public sealed partial class MainViewModel
                 _sessionTransport = ApiModes.GitHub;
                 _jobStatus = GitHubRunStates.Failed;
                 _phase = ClientPhase.Disconnected;
-                AddPreviewLog(LogLevel.Info, "SUZ VPN v1.0.0 đã khởi động.", 8);
+                AddPreviewLog(LogLevel.Info, $"SUZ VPN v{SuzVpnConstants.Version} đã khởi động.", 8);
                 AddPreviewLog(LogLevel.Info, "Bắt đầu khởi tạo vốn: yêu cầu phiên VPN mới qua GitHub Actions.", 5);
                 AddPreviewLog(LogLevel.Info, "[Queued] Đã gửi yêu cầu workflow_dispatch. Job đang xếp hàng...", 4);
                 AddPreviewLog(LogLevel.Error, "Khởi tạo vốn thất bại: Hết thời gian chờ workflow GitHub Actions. Hãy kiểm tra tab Actions.", 1);
@@ -184,7 +183,7 @@ public sealed partial class MainViewModel
 
             default:
                 _phase = ClientPhase.Disconnected;
-                AddPreviewLog(LogLevel.Info, "SUZ VPN v1.0.0 đã khởi động.", 6);
+                AddPreviewLog(LogLevel.Info, $"SUZ VPN v{SuzVpnConstants.Version} đã khởi động.", 6);
                 AddPreviewLog(LogLevel.Info, "Sẵn sàng. Nhấn Khởi tạo vốn để tạo phiên WireGuard mới trên VPS SUZ VPN.", 3);
                 break;
         }

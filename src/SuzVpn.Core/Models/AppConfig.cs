@@ -1,11 +1,12 @@
 using System.Text.Json.Serialization;
+using SuzVpn.Core.GitHub;
 
 namespace SuzVpn.Core;
 
 public static class SuzVpnConstants
 {
     public const string ProductName = "SUZ VPN";
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0";
     public const string Protocol = "wireguard";
     public const int MaxSessionTtlSeconds = 21_600; // hard 6 hour ceiling
     public const int DefaultSessionTtlSeconds = 21_600;
@@ -13,6 +14,8 @@ public static class SuzVpnConstants
     public const string GitHubTokenCredentialKey = "github-token";
     public const string AllowedIpsWireGuard = "0.0.0.0/1, 128.0.0.0/1"; // see WireGuardConfigBuilder
     public const string TunnelName = "SuzVpn";
+    public const string GitHubWorkflowFile = "vpn-session.yml";
+    public const string GitHubApiBaseUrl = "https://api.github.com";
 }
 
 public static class ApiModes
@@ -26,12 +29,25 @@ public static class ApiModes
 public sealed class AppConfig
 {
     public string BackendUrl { get; set; } = string.Empty;
-    public string ApiMode { get; set; } = ApiModes.Direct;
+    public string ApiMode { get; set; } = ApiModes.GitHub;
+
+    [JsonPropertyName("githubRepoUrl")]
+    public string GitHubRepoUrl { get; set; } = string.Empty;
+
+    [JsonPropertyName("githubOwner")]
     public string GitHubOwner { get; set; } = string.Empty;
+
+    [JsonPropertyName("githubRepo")]
     public string GitHubRepo { get; set; } = string.Empty;
-    public string GitHubRef { get; set; } = "main";
-    public string GitHubWorkflowFile { get; set; } = "vpn-session.yml";
-    public string GitHubApiBaseUrl { get; set; } = "https://api.github.com";
+
+    [JsonPropertyName("githubRef")]
+    public string GitHubRef { get; set; } = string.Empty;
+
+    [JsonPropertyName("githubWorkflowFile")]
+    public string GitHubWorkflowFile { get; set; } = SuzVpnConstants.GitHubWorkflowFile;
+
+    [JsonPropertyName("githubApiBaseUrl")]
+    public string GitHubApiBaseUrl { get; set; } = SuzVpnConstants.GitHubApiBaseUrl;
     public bool KillSwitchEnabled { get; set; } = true;
     public string ExtraProtectedIps { get; set; } = string.Empty;
     public int SessionTtlSeconds { get; set; } = SuzVpnConstants.DefaultSessionTtlSeconds;
@@ -47,12 +63,31 @@ public sealed class AppConfig
     public AppConfig Normalize()
     {
         BackendUrl = (BackendUrl ?? string.Empty).Trim().TrimEnd('/');
-        ApiMode = ApiModes.IsValid(ApiMode?.ToLowerInvariant()) ? ApiMode!.ToLowerInvariant() : ApiModes.Direct;
+        ApiMode = ApiModes.IsValid(ApiMode?.ToLowerInvariant()) ? ApiMode!.ToLowerInvariant() : ApiModes.GitHub;
+
+        // The user only supplies a repository link. Owner/repo are derived from it; legacy configs
+        // that stored owner/repo separately keep working and get a canonical link.
+        GitHubRepoUrl = (GitHubRepoUrl ?? string.Empty).Trim();
         GitHubOwner = (GitHubOwner ?? string.Empty).Trim();
         GitHubRepo = (GitHubRepo ?? string.Empty).Trim();
-        GitHubRef = string.IsNullOrWhiteSpace(GitHubRef) ? "main" : GitHubRef.Trim();
-        GitHubWorkflowFile = string.IsNullOrWhiteSpace(GitHubWorkflowFile) ? "vpn-session.yml" : GitHubWorkflowFile.Trim();
-        GitHubApiBaseUrl = string.IsNullOrWhiteSpace(GitHubApiBaseUrl) ? "https://api.github.com" : GitHubApiBaseUrl.Trim().TrimEnd('/');
+        if (!string.IsNullOrEmpty(GitHubRepoUrl))
+        {
+            if (GitHubRepoLink.TryParse(GitHubRepoUrl, out var link, out _) && link is not null)
+            {
+                GitHubOwner = link.Owner;
+                GitHubRepo = link.Repo;
+                GitHubRepoUrl = link.CanonicalUrl;
+            }
+        }
+        else if (!string.IsNullOrEmpty(GitHubOwner) && !string.IsNullOrEmpty(GitHubRepo))
+        {
+            GitHubRepoUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}";
+        }
+
+        // Always derive these from the repo link and our fixed workflow so stale advanced fields cannot break setup.
+        GitHubRef = string.Empty;
+        GitHubWorkflowFile = SuzVpnConstants.GitHubWorkflowFile;
+        GitHubApiBaseUrl = SuzVpnConstants.GitHubApiBaseUrl;
         ExtraProtectedIps = (ExtraProtectedIps ?? string.Empty).Trim();
         SessionTtlSeconds = Math.Clamp(SessionTtlSeconds, 60, SuzVpnConstants.MaxSessionTtlSeconds);
         GitHubTimeoutSeconds = Math.Clamp(GitHubTimeoutSeconds, 30, 600);
@@ -63,46 +98,39 @@ public sealed class AppConfig
         return this;
     }
 
-    /// <summary>Returns configuration problems that block creating a VPN session.</summary>
+    /// <summary>Returns configuration problems that block creating a VPN session in the selected mode.</summary>
     public IReadOnlyList<string> ValidateForProvisioning(bool hasApiToken, bool hasGitHubToken)
     {
         var errors = new List<string>();
-        if (!Uri.TryCreate(BackendUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && !IsLoopbackHttp(uri)))
-        {
-            errors.Add("Backend URL phải là HTTPS (HTTP chỉ được phép với localhost).");
-        }
-
         if (!ApiModes.IsValid(ApiMode))
         {
             errors.Add("Chế độ API không hợp lệ.");
-        }
-
-        if (!hasApiToken)
-        {
-            errors.Add("Chưa lưu API token trong Windows Credential Manager.");
+            return errors;
         }
 
         if (IsGitHubMode)
         {
-            if (string.IsNullOrWhiteSpace(GitHubOwner) || string.IsNullOrWhiteSpace(GitHubRepo))
+            if (!GitHubRepoLink.TryParse(GitHubRepoUrl, out _, out var linkError))
             {
-                errors.Add("Cần nhập GitHub owner và repository cho chế độ GitHub Actions.");
-            }
-
-            if (string.IsNullOrWhiteSpace(GitHubRef) || string.IsNullOrWhiteSpace(GitHubWorkflowFile))
-            {
-                errors.Add("Cần nhập GitHub ref và workflow file.");
-            }
-
-            if (!Uri.TryCreate(GitHubApiBaseUrl, UriKind.Absolute, out var ghUri) || ghUri.Scheme != Uri.UriSchemeHttps)
-            {
-                errors.Add("GitHub API URL phải là HTTPS.");
+                errors.Add(linkError ?? GitHubRepoLink.InvalidMessage);
             }
 
             if (!hasGitHubToken)
             {
                 errors.Add("Chưa lưu GitHub token trong Windows Credential Manager.");
             }
+
+            return errors;
+        }
+
+        if (!Uri.TryCreate(BackendUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && !IsLoopbackHttp(uri)))
+        {
+            errors.Add("Backend URL phải là HTTPS (HTTP chỉ được phép với localhost).");
+        }
+
+        if (!hasApiToken)
+        {
+            errors.Add("Chưa lưu API token trong Windows Credential Manager.");
         }
 
         return errors;

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
+using SuzVpn.Core;
 
 namespace SuzVpn.Client.Services;
 
@@ -69,7 +70,7 @@ public sealed class DiagnosticsService : IDiagnosticsService
             using var downRequest = new HttpRequestMessage(HttpMethod.Get, DownloadUrl);
             downRequest.Headers.ConnectionClose = true;
             downRequest.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-            downRequest.Headers.UserAgent.ParseAdd("SUZ-VPN/1.0.0");
+            downRequest.Headers.UserAgent.ParseAdd($"SUZ-VPN/{SuzVpnConstants.Version}");
             using var downTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             downTimeout.CancelAfter(TimeSpan.FromSeconds(20));
             var stopwatch = Stopwatch.StartNew();
@@ -109,7 +110,7 @@ public sealed class DiagnosticsService : IDiagnosticsService
             using var upRequest = new HttpRequestMessage(HttpMethod.Post, UploadUrl) { Content = upContent };
             upRequest.Headers.ConnectionClose = true;
             upRequest.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-            upRequest.Headers.UserAgent.ParseAdd("SUZ-VPN/1.0.0");
+            upRequest.Headers.UserAgent.ParseAdd($"SUZ-VPN/{SuzVpnConstants.Version}");
             using var upTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             upTimeout.CancelAfter(TimeSpan.FromSeconds(20));
             stopwatch.Restart();

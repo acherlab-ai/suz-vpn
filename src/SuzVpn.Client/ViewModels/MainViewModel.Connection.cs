@@ -4,6 +4,7 @@ using System.Windows.Media;
 using SuzVpn.Client.Services;
 using SuzVpn.Core;
 using SuzVpn.Core.Api;
+using SuzVpn.Core.GitHub;
 using SuzVpn.Core.Logging;
 using SuzVpn.Core.Models;
 using SuzVpn.Core.Networking;
@@ -19,6 +20,7 @@ public sealed partial class MainViewModel
 
     private readonly List<string> _rdpPeers = new();
     private readonly Dictionary<string, string> _sessionBackendUrls = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sessionTransports = new(StringComparer.Ordinal);
     private bool _isPreview;
 
     private sealed record LocalCleanupOutcome(bool Success, bool TunnelStopped, string? Error);
@@ -1568,11 +1570,68 @@ public sealed partial class MainViewModel
         return null;
     }
 
+    private void RememberSessionRoute(string sessionId, string transport, string? backendUrl)
+    {
+        _sessionTransports[sessionId] = transport;
+        if (string.Equals(transport, ApiModes.Direct, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(backendUrl))
+        {
+            _sessionBackendUrls[sessionId] = backendUrl;
+        }
+        else
+        {
+            _sessionBackendUrls.Remove(sessionId);
+        }
+
+        if (_sessionTransports.Count > 24)
+        {
+            var currentId = _session?.Envelope.Session.Id;
+            var staleIds = _sessionTransports.Keys
+                .Where(k => k != currentId && k != sessionId)
+                .Take(_sessionTransports.Count - 24)
+                .ToList();
+            foreach (var staleId in staleIds)
+            {
+                _sessionTransports.Remove(staleId);
+                _sessionBackendUrls.Remove(staleId);
+            }
+        }
+    }
+
     private async Task<(bool Success, string? Error)> RevokeOnBackendAsync(ClientSessionContext session)
     {
         try
         {
             var config = _config.Clone().Normalize();
+            var sessionId = session.Envelope.Session.Id;
+            var transport = _sessionTransports.TryGetValue(sessionId, out var knownTransport)
+                ? knownTransport
+                : _sessionTransport;
+
+            if (string.Equals(transport, ApiModes.GitHub, StringComparison.OrdinalIgnoreCase))
+            {
+                var githubToken = _services.Credentials.GetSecret(SuzVpnConstants.GitHubTokenCredentialKey);
+                if (string.IsNullOrWhiteSpace(githubToken))
+                {
+                    return (false, "Chưa lưu GitHub token");
+                }
+
+                using var github = new GitHubActionsClient(new GitHubClientOptions
+                {
+                    Owner = config.GitHubOwner,
+                    Repo = config.GitHubRepo,
+                    Ref = config.GitHubRef,
+                    WorkflowFile = config.GitHubWorkflowFile,
+                    ApiBaseUrl = config.GitHubApiBaseUrl
+                }, githubToken);
+                var timeout = TimeSpan.FromSeconds(Math.Clamp(config.GitHubTimeoutSeconds, 30, 90));
+                var revoker = new GitHubSessionRevoker(github, timeout, TimeSpan.FromSeconds(2));
+                var progress = new Progress<ProvisionProgress>(p => _services.Logger.Info($"[{JobLabel(p.JobStatus)}] {p.Message}"));
+                await revoker.RevokeAsync(sessionId, progress).ConfigureAwait(true);
+                _sessionTransports.Remove(sessionId);
+                _sessionBackendUrls.Remove(sessionId);
+                return (true, null);
+            }
+
             var token = _services.Credentials.GetSecret(SuzVpnConstants.ApiTokenCredentialKey);
             if (string.IsNullOrWhiteSpace(token))
             {
@@ -1580,11 +1639,16 @@ public sealed partial class MainViewModel
             }
 
             using var api = new SessionApiClient(
-                _sessionBackendUrls.TryGetValue(session.Envelope.Session.Id, out var backendUrl) ? backendUrl : config.BackendUrl,
+                _sessionBackendUrls.TryGetValue(sessionId, out var backendUrl) ? backendUrl : config.BackendUrl,
                 token);
-            await api.RevokeSessionAsync(session.Envelope.Session.Id).ConfigureAwait(true);
-            _sessionBackendUrls.Remove(session.Envelope.Session.Id);
+            await api.RevokeSessionAsync(sessionId).ConfigureAwait(true);
+            _sessionBackendUrls.Remove(sessionId);
+            _sessionTransports.Remove(sessionId);
             return (true, null);
+        }
+        catch (ProvisioningException ex)
+        {
+            return (false, ex.UserMessage);
         }
         catch (ApiException ex)
         {

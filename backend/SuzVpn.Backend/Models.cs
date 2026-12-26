@@ -1,3 +1,6 @@
+using SuzVpn.Core;
+using SuzVpn.Core.Crypto;
+
 namespace SuzVpn.Backend;
 
 public static class KeyMaterial
@@ -86,12 +89,22 @@ public sealed class CreateSessionRequestDto
     public int? TtlSeconds { get; set; }
     public string? ExcludeExitIp { get; set; }
     public string? Label { get; set; }
+
+    /// <summary>Optional one-time X25519 public key. When set, the session envelope is returned sealed to it.</summary>
+    public string? SealPublicKey { get; set; }
+}
+
+public sealed class SealedSessionResponseDto
+{
+    public SessionSummaryDto Session { get; set; } = new();
+    public SealedEnvelope? Sealed { get; set; }
+    public DateTimeOffset ServerTime { get; set; }
 }
 
 public sealed class BackendStatusDto
 {
     public string Status { get; set; } = "ok";
-    public string Version { get; set; } = "1.0.0";
+    public string Version { get; set; } = SuzVpnConstants.Version;
     public int ActiveSessions { get; set; }
     public int MaxSessions { get; set; }
     public int ExitIpCount { get; set; }
