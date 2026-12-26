@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and publish (for example v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+run-name: "Release ${{ inputs.tag || github.ref_name }}"
+
+jobs:
+  build-release:
+    name: Build and publish release
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG.Trim() } else { $env:REF_NAME.Trim() }
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Release tag must look like v1.2.3 (received '$tag')."
+          }
+          $version = $Matches[1]
+          [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "tag=$tag`nversion=$version`n")
+          Write-Host "Resolved release tag $tag (version $version)."
+
+      - name: Core tests
+        run: dotnet test tests/SuzVpn.Core.Tests/SuzVpn.Core.Tests.csproj -c Release
+
+      - name: Backend tests
+        run: dotnet test tests/SuzVpn.Backend.Tests/SuzVpn.Backend.Tests.csproj -c Release
+
+      - name: Build release artifacts
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_DIR: ${{ github.workspace }}\artifacts\release
+        run: |
+          ./scripts/build.ps1 -Version $env:RELEASE_VERSION -OutputDirectory $env:RELEASE_DIR
+
+      - name: Show checksums
+        shell: pwsh
+        run: Get-Content artifacts/release/SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: suz-vpn-release-${{ steps.version.outputs.version }}
+          path: artifacts/release/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:RELEASE_TAG
+          $version = $env:RELEASE_VERSION
+          $files = @(Get-ChildItem -Path "artifacts/release" -File | Sort-Object Name | ForEach-Object { $_.FullName })
+          if ($files.Count -eq 0) { throw "No release artifacts were produced." }
+
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag already exists; uploading artifacts with --clobber."
+            & gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed." }
+            exit 0
+          }
+
+          $notes = @"
+          SUZ VPN $version
+
+          Windows client (self-contained single-file, run as Administrator):
+          - SUZ-VPN-$version-win-x64.zip (Windows 10/11 x64)
+          - SUZ-VPN-$version-win-arm64.zip (Windows 11 ARM64)
+
+          Self-managed backend for Debian/Ubuntu VPS (linux-x64):
+          - suz-vpn-backend-$version-linux-x64.tar.gz
+
+          The Windows client requires WireGuard for Windows installed separately (official installer from wireguard.com).
+          Verify downloads with SHA256SUMS.txt. Tokens and keys are never bundled.
+
+          Note: the live tunnel/routing/firewall paths require Administrator rights, WireGuard for Windows and a reachable VPS backend; CI covers unit/integration tests with fakes and the offline UI snapshot only.
+          "@
+
+          $notesFile = Join-Path $env:RUNNER_TEMP "release-notes-$version.md"
+          Set-Content -Path $notesFile -Value $notes -Encoding utf8
+          & gh release create $tag @files --title "SUZ VPN $version" --notes-file $notesFile --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed." }

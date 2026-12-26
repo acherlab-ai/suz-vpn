@@ -1,0 +1,17 @@
+{
+  "backendUrl": "",
+  "apiMode": "direct",
+  "githubOwner": "acherlab-ai",
+  "githubRepo": "suz-vpn",
+  "githubRef": "main",
+  "githubWorkflowFile": "vpn-session.yml",
+  "githubApiBaseUrl": "https://api.github.com",
+  "killSwitchEnabled": true,
+  "extraProtectedIps": "",
+  "sessionTtlSeconds": 21600,
+  "githubTimeoutSeconds": 180,
+  "ipCheckUrl": "https://api.ipify.org?format=json",
+  "pingTarget": "1.1.1.1",
+  "wireGuardDirectory": "",
+  "sessionLabel": ""
+}

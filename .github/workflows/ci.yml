@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-tests-and-client:
+    name: Windows tests and client build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore SuzVpn.sln
+
+      - name: Build solution
+        run: dotnet build SuzVpn.sln -c Release --no-restore
+
+      - name: Core tests
+        run: dotnet test tests/SuzVpn.Core.Tests/SuzVpn.Core.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Backend tests
+        run: dotnet test tests/SuzVpn.Backend.Tests/SuzVpn.Backend.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+  linux-backend:
+    name: Linux backend tests and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Backend tests
+        run: dotnet test tests/SuzVpn.Backend.Tests/SuzVpn.Backend.Tests.csproj -c Release --logger "console;verbosity=normal"
+
+      - name: Core tests
+        run: dotnet test tests/SuzVpn.Core.Tests/SuzVpn.Core.Tests.csproj -c Release --logger "console;verbosity=normal"
+
+      - name: Publish self-contained backend (linux-x64)
+        run: >
+          dotnet publish backend/SuzVpn.Backend/SuzVpn.Backend.csproj
+          -c Release -r linux-x64 --self-contained true
+          -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false
+          -o artifacts/backend-linux-x64
+
+      - name: Validate deploy scripts
+        run: |
+          bash -n backend/deploy/install.sh
+          test -x backend/deploy/install.sh || { echo "install.sh must keep its executable bit"; exit 1; }
+          test -x artifacts/backend-linux-x64/suz-vpn-backend
+
+  ui-snapshot:
+    name: UI snapshot (offline preview)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build and render preview snapshots
+        shell: pwsh
+        run: |
+          dotnet build tools/SuzVpn.UiSnapshot/SuzVpn.UiSnapshot.csproj -c Release
+          & tools/SuzVpn.UiSnapshot/bin/Release/net8.0-windows/SuzVpn.UiSnapshot.exe artifacts/ui-snapshots disconnected provisioning ready connected rotating error settings confirm
+
+      - name: Upload snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-snapshots
+          path: artifacts/ui-snapshots/*.png
+          if-no-files-found: error

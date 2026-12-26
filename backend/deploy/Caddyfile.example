@@ -1,0 +1,27 @@
+# Example Caddy configuration for the SUZ VPN Session API.
+# Caddy obtains and renews a public TLS certificate automatically, so clients can use
+# https://vpn.example.com as their Backend URL (HTTPS is required outside localhost).
+#
+# Install Caddy from your distribution's official repository, then:
+#   cp backend/deploy/Caddyfile.example /etc/caddy/Caddyfile
+#   # edit vpn.example.com below
+#   systemctl reload caddy
+
+vpn.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8787
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	# Access logs contain method, path, status and client IP only. Bearer tokens travel in the
+	# Authorization header and are never part of the URL. Do not lower Caddy's log level to debug
+	# on a production host.
+	log {
+		output file /var/log/caddy/suz-vpn-api.log
+		format json
+	}
+}

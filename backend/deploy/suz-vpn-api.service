@@ -1,0 +1,29 @@
+[Unit]
+Description=SUZ VPN Session API (self-managed WireGuard control plane)
+Documentation=https://github.com/acherlab-ai/suz-vpn
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+Requires=wg-quick@wg0.service
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=/etc/suz-vpn/backend.env
+ExecStart=/opt/suz-vpn/backend/suz-vpn-backend
+WorkingDirectory=/var/lib/suz-vpn
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+KillSignal=SIGINT
+# Hardening. The service runs as root only because it programs WireGuard,
+# routes and the dedicated inet suz_vpn nftables table.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/suz-vpn
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

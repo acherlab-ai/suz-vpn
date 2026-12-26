@@ -1,0 +1,608 @@
+<Window x:Class="SuzVpn.Client.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SuzVpn.Client.Controls"
+        Title="SUZ VPN" Width="1180" Height="780" MinWidth="1060" MinHeight="700"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="False"
+        Background="{StaticResource Brush.Bg}" ResizeMode="CanResize"
+        FontFamily="{StaticResource Font.Text}" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Border x:Name="WindowFrame" BorderBrush="#22446F" BorderThickness="1" Background="{StaticResource Brush.Bg}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- ============ Title bar ============ -->
+            <Border Grid.Row="0" Background="#060F1E" BorderBrush="#112846" BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Viewbox Width="22" Height="22">
+                                <controls:BrandMark />
+                            </Viewbox>
+                            <TextBlock Text="SUZ VPN" Margin="8,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Display}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                            <TextBlock Text="·  SUZLAB PRIVATE NETWORK" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextMuted}" />
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Style="{StaticResource TitleBarButton}" Click="Minimize_Click" ToolTip="Thu nhỏ" Content="&#xE921;" />
+                        <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Click="Maximize_Click" ToolTip="Phóng to / khôi phục" Content="&#xE922;" />
+                        <Button Style="{StaticResource CloseTitleBarButton}" Click="Close_Click" ToolTip="Đóng" Content="&#xE8BB;" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ============ Body ============ -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="312" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- ============ Sidebar ============ -->
+                <Border Grid.Column="0" Background="{StaticResource Brush.Sidebar}" BorderBrush="#142D4C" BorderThickness="0,0,1,0">
+                    <Grid Margin="20,18,20,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Brand -->
+                        <Grid Grid.Row="0" Margin="2,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <controls:BrandMark Width="40" Height="40" />
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="SUZ" FontFamily="{StaticResource Font.Display}" FontSize="22" FontWeight="Bold" Foreground="White" />
+                                    <TextBlock Text=" VPN" FontFamily="{StaticResource Font.Display}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Brush.Cyan}" />
+                                </StackPanel>
+                                <TextBlock Text="SUZLAB · PRIVATE NETWORK" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextMuted}" Margin="0,-1,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="2" Style="{StaticResource Chip}" VerticalAlignment="Top" Padding="7,3">
+                                <TextBlock Text="{Binding VersionText}" FontFamily="{StaticResource Font.Mono}" FontSize="10" Foreground="{StaticResource Brush.CyanBright}" />
+                            </Border>
+                        </Grid>
+
+                        <!-- Hero card -->
+                        <Border Grid.Row="1" Height="146" CornerRadius="16" BorderBrush="#2A5588" BorderThickness="1" SnapsToDevicePixels="True">
+                            <Border.Background>
+                                <ImageBrush ImageSource="pack://application:,,,/SUZ-VPN;component/Assets/hero_datacenter.jpg" Stretch="UniformToFill" Opacity="0.42" />
+                            </Border.Background>
+                            <Grid>
+                                <Border CornerRadius="15">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#0A2244E6" Offset="0" />
+                                            <GradientStop Color="#07132699" Offset="0.6" />
+                                            <GradientStop Color="#08182F33" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <Grid Margin="16,14,16,14">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Border Grid.Row="0" Style="{StaticResource Chip}" HorizontalAlignment="Left" Background="#0B1E3AA6" BorderBrush="#3D6EA6">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="6" Height="6" Fill="{StaticResource Brush.Success}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="VPS TỰ QUẢN · WIREGUARD" FontSize="9" FontWeight="SemiBold" Foreground="#D6EBFF" />
+                                        </StackPanel>
+                                    </Border>
+                                    <StackPanel Grid.Row="2">
+                                        <TextBlock Text="Tunnel riêng, tốc độ thật." FontFamily="{StaticResource Font.Display}" FontSize="20" FontWeight="SemiBold" Foreground="White" />
+                                        <TextBlock Text="Toàn bộ IPv4 đi qua VPS của bạn. IP công khai được kiểm chứng trước khi báo kết nối." FontSize="11.5" Foreground="#B9D2EE" TextWrapping="Wrap" LineHeight="16" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- Session details -->
+                        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="14,11,14,10" Background="#0B1E38">
+                            <StackPanel>
+                                <TextBlock Text="PHIÊN LÀM VIỆC" Style="{StaticResource Text.Section}" Margin="0,0,0,7" />
+                                <Grid Margin="0,0,0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="94" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Session ID" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding SessionIdText}" Style="{StaticResource Text.Mono}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding SessionIdText}" />
+                                </Grid>
+                                <Grid Margin="0,0,0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="94" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="IP thoát" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ExitIpText}" Style="{StaticResource Text.Mono}" FontSize="11.5" Foreground="{StaticResource Brush.Cyan}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid Margin="0,0,0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="94" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Chế độ" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ModeText}" Style="{StaticResource Text.Value}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="94" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Trạng thái job" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding JobStatusText}" Style="{StaticResource Text.Value}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Countdown -->
+                        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,10,0,0" Padding="14,12,14,12" Background="#0B1E38">
+                            <StackPanel>
+                                <Grid>
+                                    <TextBlock Text="THỜI GIAN CÒN LẠI" Style="{StaticResource Text.Section}" VerticalAlignment="Center" />
+                                    <Border HorizontalAlignment="Right" Style="{StaticResource Chip}" Padding="7,2" Background="#0E2C4A">
+                                        <TextBlock Text="TỐI ĐA 6 GIỜ" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Brush.CyanBright}" />
+                                    </Border>
+                                </Grid>
+                                <TextBlock Text="{Binding RemainingText}" Style="{StaticResource Text.Mono}" FontSize="33" FontWeight="SemiBold" Foreground="White" Margin="0,7,0,8" />
+                                <ProgressBar Style="{StaticResource ThinProgressBar}" Value="{Binding RemainingFraction, Mode=OneWay}" Foreground="{StaticResource Brush.Cyan}" />
+                                <Grid Margin="0,8,0,0">
+                                    <TextBlock Text="Hết hạn lúc" Style="{StaticResource Text.Caption}" />
+                                    <TextBlock Text="{Binding ExpiryText}" Style="{StaticResource Text.Mono}" FontSize="11" HorizontalAlignment="Right" Foreground="{StaticResource Brush.TextSecondary}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Kill switch -->
+                        <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,10,0,0" Padding="14,12,14,12" Background="#0B1E38" VerticalAlignment="Top">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="34" Height="34" CornerRadius="10" Background="{StaticResource Brush.CyanSoft}">
+                                        <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE72E;" FontSize="15" Foreground="{StaticResource Brush.Cyan}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Kill Switch" Style="{StaticResource Text.Value}" FontSize="13" />
+                                        <TextBlock Text="Default outbound Block" Style="{StaticResource Text.Caption}" FontSize="10.5" />
+                                    </StackPanel>
+                                    <ToggleButton Grid.Column="2" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding KillSwitchEnabled, Mode=OneWay}" Command="{Binding ToggleKillSwitchCommand}" VerticalAlignment="Center" ToolTip="Bật/tắt Kill Switch" />
+                                </Grid>
+                                <Grid Margin="0,10,0,0">
+                                    <TextBlock Text="{Binding KillSwitchStateText}" Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" Margin="0,0,48,0" LineHeight="15" />
+                                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="7" Padding="6,2" BorderThickness="1">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#152C48" />
+                                                <Setter Property="BorderBrush" Value="#2F4E74" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding KillSwitchLive}" Value="True">
+                                                        <Setter Property="Background" Value="{StaticResource Brush.SuccessSoft}" />
+                                                        <Setter Property="BorderBrush" Value="#1F6B5C" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding KillSwitchBadgeText}" FontSize="9" FontWeight="Bold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding KillSwitchLive}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource Brush.Success}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding KillSwitchEnabled}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource Brush.CyanBright}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Footer actions -->
+                        <StackPanel Grid.Row="5" Margin="0,12,0,0">
+                            <Button Style="{StaticResource SecondaryButton}" Height="42" IsEnabled="{Binding SettingsEnabled}" Click="Settings_Click" ToolTip="Cấu hình backend, token, GitHub Actions và tùy chọn bảo vệ">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE713;" FontSize="15" Margin="0,0,9,0" />
+                                    <TextBlock Text="Cài đặt" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                            <Grid Margin="2,11,2,0">
+                                <TextBlock Text="SUZ VPN · SUZLAB" Style="{StaticResource Text.Caption}" FontSize="10.5" />
+                                <TextBlock Text="Tunnel trên máy này" Style="{StaticResource Text.Caption}" FontSize="10.5" HorizontalAlignment="Right" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- ============ Main area ============ -->
+                <Border Grid.Column="1" Background="{StaticResource Brush.AmbientGlow}">
+                    <Grid Margin="26,18,26,18">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Header -->
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Bảng điều khiển" Style="{StaticResource Text.Title}" FontSize="21" />
+                                <TextBlock Text="Điều khiển tunnel WireGuard và theo dõi lưu lượng thực trên máy này." Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="14" Padding="11,6" BorderThickness="1" Background="#0C203C" BorderBrush="{Binding StatusAccentBrush}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="7" Height="7" Fill="{Binding StatusAccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock Text="{Binding StatusBadgeText}" FontSize="10" FontWeight="Bold" Foreground="{Binding StatusAccentBrush}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Primary connection card -->
+                        <Border Grid.Row="1" CornerRadius="18" BorderBrush="#2A5A92" BorderThickness="1" Background="{StaticResource Brush.CardSurface}" Padding="20,16,18,16" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="246" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="56" Height="56" CornerRadius="28" VerticalAlignment="Top">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#1B3658" />
+                                                    <Setter Property="BorderBrush" Value="#365F91" />
+                                                    <Setter Property="BorderThickness" Value="1" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource Brush.Orb}" />
+                                                            <Setter Property="BorderBrush" Value="#7DD3FC" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                                            <Setter Property="Background" Value="#8A5A12" />
+                                                            <Setter Property="BorderBrush" Value="#FBBF24" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Ellipse Width="40" Height="40" Stroke="#55FFFFFF" StrokeThickness="1" />
+                                                <TextBlock Style="{StaticResource Text.Icon}" Text="{Binding PrimaryCtaGlyph}" FontSize="20" Foreground="White" />
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StateHeadline}" Style="{StaticResource Text.Hero}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding StateSubtitle}" Style="{StaticResource Text.Body}" Margin="0,4,0,0" MaxHeight="40" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Brush.TextSecondary}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                        <Border Style="{StaticResource Chip}" Margin="0,0,7,0" MaxWidth="214">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Endpoint" Style="{StaticResource Text.Caption}" FontSize="10.5" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding EndpointText}" Style="{StaticResource Text.Mono}" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding EndpointText}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource Chip}" Margin="0,0,7,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Tunnel" Style="{StaticResource Text.Caption}" FontSize="10.5" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding TunnelAddressText}" Style="{StaticResource Text.Mono}" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource Chip}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Giao thức" Style="{StaticResource Text.Caption}" FontSize="10.5" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding ProtocolText}" FontSize="10.5" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Brush.CyanBright}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource PrimaryButton}" Height="50" Command="{Binding PrimaryCtaCommand}" ToolTip="Khởi tạo vốn, kết nối hoặc ngắt kết nối">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Text.Icon}" Text="{Binding PrimaryCtaGlyph}" FontSize="16" Margin="0,0,9,0" Foreground="White" />
+                                            <TextBlock Text="{Binding PrimaryCtaText}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="White" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Style="{StaticResource SecondaryButton}" Height="40" Margin="0,0,4,0" Padding="6,0" FontSize="12" Command="{Binding ChangeIpCommand}" ToolTip="Tạo phiên mới với IP thoát khác và xác minh IP công khai thực tế">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE895;" FontSize="13" Margin="0,0,6,0" />
+                                                <TextBlock Text="Đổi IP" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="1" Style="{StaticResource DangerButton}" Height="40" Margin="4,0,0,0" Padding="6,0" FontSize="12" Command="{Binding TerminateSessionCommand}" ToolTip="Thu hồi phiên trên backend và ngắt tunnel">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE74D;" FontSize="13" Margin="0,0,6,0" />
+                                                <TextBlock Text="Kết thúc phiên" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Metrics header -->
+                        <Grid Grid.Row="2" Margin="2,13,2,8">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="HIỆU SUẤT THỰC" Style="{StaticResource Text.Section}" VerticalAlignment="Center" />
+                                <Border Width="5" Height="5" CornerRadius="3" Background="{StaticResource Brush.Cyan}" Margin="8,1,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Đo trực tiếp qua tunnel" Style="{StaticResource Text.Caption}" FontSize="11" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button HorizontalAlignment="Right" Style="{StaticResource GhostButton}" Height="30" Padding="10,0" FontSize="11.5" Command="{Binding RunSpeedTestCommand}" ToolTip="Đo tốc độ tải xuống/tải lên thực qua tunnel">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE945;" FontSize="12" Margin="0,0,6,0" />
+                                    <TextBlock Text="Đo tốc độ" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <!-- Metrics tiles -->
+                        <Grid Grid.Row="3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.35*" />
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="1.3*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource MetricCard}" Margin="0,0,5,0" Padding="13,10,13,10">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="22" Height="22" CornerRadius="7" Background="{StaticResource Brush.CyanSoft}">
+                                            <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE774;" FontSize="11" Foreground="{StaticResource Brush.Cyan}" />
+                                        </Border>
+                                        <TextBlock Text="IP CÔNG KHAI" Style="{StaticResource Text.Label}" FontSize="10" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding PublicIpText}" Style="{StaticResource Text.Metric}" FontSize="18.5" Margin="0,6,0,0" ToolTip="{Binding PublicIpText}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="1" Style="{StaticResource MetricCard}" Margin="5,0,5,0" Padding="13,10,13,10">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="22" Height="22" CornerRadius="7" Background="#1B2B55">
+                                            <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE916;" FontSize="11" Foreground="{StaticResource Brush.Violet}" />
+                                        </Border>
+                                        <TextBlock Text="PING" Style="{StaticResource Text.Label}" FontSize="10" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding PingText}" Style="{StaticResource Text.Metric}" FontSize="19" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource MetricCard}" Margin="5,0,5,0" Padding="13,10,13,10">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="22" Height="22" CornerRadius="7" Background="#0E2D4C">
+                                            <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE896;" FontSize="11" Foreground="{StaticResource Brush.Sky}" />
+                                        </Border>
+                                        <TextBlock Text="TẢI XUỐNG" Style="{StaticResource Text.Label}" FontSize="10" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding DownloadRateText}" Style="{StaticResource Text.Metric}" FontSize="18" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="3" Style="{StaticResource MetricCard}" Margin="5,0,5,0" Padding="13,10,13,10">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="22" Height="22" CornerRadius="7" Background="#202652">
+                                            <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE898;" FontSize="11" Foreground="#93A5FF" />
+                                        </Border>
+                                        <TextBlock Text="TẢI LÊN" Style="{StaticResource Text.Label}" FontSize="10" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding UploadRateText}" Style="{StaticResource Text.Metric}" FontSize="18" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="4" Style="{StaticResource MetricCard}" Margin="5,0,0,0" Padding="13,10,13,10">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="22" Height="22" CornerRadius="7" Background="#12323B">
+                                            <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE8A5;" FontSize="11" Foreground="{StaticResource Brush.Success}" />
+                                        </Border>
+                                        <TextBlock Text="LƯU LƯỢNG" Style="{StaticResource Text.Label}" FontSize="10" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,7,0,0">
+                                        <TextBlock Text="{Binding RxSummaryText}" Style="{StaticResource Text.Value}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" />
+                                        <TextBlock Text="{Binding TxSummaryText}" Style="{StaticResource Text.Value}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,1,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Lower cards -->
+                        <Grid Grid.Row="4" Margin="0,13,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="0.95*" />
+                                <ColumnDefinition Width="1.42*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Routing & protection -->
+                            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="15,13,15,12" Margin="0,0,7,0">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" Margin="0,0,0,9">
+                                        <TextBlock Text="BẢO VỆ &amp; ĐỊNH TUYẾN" Style="{StaticResource Text.Section}" VerticalAlignment="Center" />
+                                        <Border HorizontalAlignment="Right" CornerRadius="7" Padding="6,2" Background="{StaticResource Brush.SuccessSoft}" BorderBrush="#1F6B5C" BorderThickness="1">
+                                            <TextBlock Text="RDP 3389 SAFE" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource Brush.Success}" />
+                                        </Border>
+                                    </Grid>
+                                    <StackPanel Grid.Row="1">
+                                        <Grid Margin="0,0,0,9">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="30" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource Brush.CyanSoft}" VerticalAlignment="Top">
+                                                <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE72E;" FontSize="13" Foreground="{StaticResource Brush.Cyan}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                                <TextBlock Text="Kill Switch" Style="{StaticResource Text.Value}" FontSize="12.5" />
+                                                <TextBlock Text="{Binding KillSwitchStateText}" Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" LineHeight="15" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid Margin="0,0,0,9">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="30" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="28" Height="28" CornerRadius="8" Background="#123B36" VerticalAlignment="Top">
+                                                <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE8AF;" FontSize="13" Foreground="{StaticResource Brush.Success}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                                <TextBlock Text="Phiên RDP qua NIC vật lý" Style="{StaticResource Text.Value}" FontSize="12.5" />
+                                                <TextBlock Text="{Binding RdpProtectionText}" Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" LineHeight="15" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid Margin="0,0,0,9">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="30" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="28" Height="28" CornerRadius="8" Background="#1B2B55" VerticalAlignment="Top">
+                                                <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE968;" FontSize="13" Foreground="{StaticResource Brush.Violet}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                                <TextBlock Text="Tuyến bypass /32" Style="{StaticResource Text.Value}" FontSize="12.5" />
+                                                <TextBlock Text="{Binding BypassRoutesText}" Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" LineHeight="15" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="30" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="28" Height="28" CornerRadius="8" Background="#2F2B1A" VerticalAlignment="Top">
+                                                <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE946;" FontSize="13" Foreground="{StaticResource Brush.Warning}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                                <TextBlock Text="Xác minh IP thực tế" Style="{StaticResource Text.Value}" FontSize="12.5" />
+                                                <TextBlock Text="{Binding NetworkShieldText}" Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" LineHeight="15" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Activity log -->
+                            <Border Grid.Column="1" Style="{StaticResource Card}" Padding="15,13,11,11" Margin="7,0,0,0">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" Margin="0,0,4,9">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="NHẬT KÝ HOẠT ĐỘNG" Style="{StaticResource Text.Section}" VerticalAlignment="Center" />
+                                            <Border Width="5" Height="5" CornerRadius="3" Background="{StaticResource Brush.Success}" Margin="7,1,0,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="Tự động cuộn · không ghi khóa/token" Style="{StaticResource Text.Caption}" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Button HorizontalAlignment="Right" Style="{StaticResource GhostButton}" Height="28" Padding="9,0" FontSize="11" Command="{Binding ClearLogCommand}" ToolTip="Xóa nội dung nhật ký trên màn hình">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource Text.Icon}" Text="&#xE74D;" FontSize="11" Margin="0,0,5,0" />
+                                                <TextBlock Text="Xóa" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <Border Grid.Row="1" Background="{StaticResource Brush.LogSurface}" BorderBrush="#152E4E" BorderThickness="1" CornerRadius="11" Padding="3,4,2,4">
+                                        <Grid>
+                                            <ListBox x:Name="LogList" ItemsSource="{Binding ActivityLog}" Style="{StaticResource ModernListBox}">
+                                                <ListBox.Resources>
+                                                    <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource ModernScrollBar}" />
+                                                </ListBox.Resources>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="58" />
+                                                                <ColumnDefinition Width="44" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding TimeText}" Style="{StaticResource Text.Mono}" FontSize="10.5" Foreground="{StaticResource Brush.TextMuted}" Margin="0,2,0,0" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding LevelText}" Foreground="{Binding Level, Converter={StaticResource LogLevelToBrush}}" FontFamily="{StaticResource Font.Mono}" FontSize="9.5" FontWeight="Bold" Margin="0,3,0,0" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Message}" FontSize="12" Foreground="#D5E2F3" TextWrapping="Wrap" LineHeight="17" Margin="0,0,4,0" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                            <TextBlock Text="Chưa có hoạt động. Nhật ký sẽ hiển thị tại đây khi bạn khởi tạo vốn hoặc kết nối." FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="20,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ActivityLog.Count}" Value="0">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- ============ Snackbar ============ -->
+                <Border Grid.Column="1" Panel.ZIndex="30" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24,0,24,20" MaxWidth="720"
+                        Visibility="{Binding NotificationVisible, Converter={StaticResource BoolToVisibility}}"
+                        Background="{StaticResource Brush.Snackbar}" BorderBrush="{Binding NotificationBrush}" BorderThickness="1" CornerRadius="13" Padding="14,11">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="22" ShadowDepth="4" Direction="270" Color="#000000" Opacity="0.5" />
+                    </Border.Effect>
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="28" Height="28" CornerRadius="9" Background="#1A3354" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Text.Icon}" Text="{Binding NotificationGlyph}" Foreground="{Binding NotificationBrush}" FontSize="13" />
+                        </Border>
+                        <TextBlock Text="{Binding NotificationMessage}" Foreground="{StaticResource Brush.TextPrimary}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0,4,0" MaxWidth="610" LineHeight="18" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
